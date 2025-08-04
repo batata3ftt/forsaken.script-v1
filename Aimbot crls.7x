@@ -1,0 +1,157 @@
+-- Services
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+-- GUI Setup
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "aimbot crls.x7"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = PlayerGui
+
+local toggleButton = Instance.new("TextButton")
+toggleButton.Size = UDim2.new(0, 140, 0, 30)
+toggleButton.Position = UDim2.new(0, 20, 0, 100)
+toggleButton.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+toggleButton.TextColor3 = Color3.new(1, 1, 1)
+toggleButton.Text = "aimbot crls.x7: OFF"
+toggleButton.Parent = screenGui
+
+local predictionBox = Instance.new("TextBox")
+predictionBox.Size = UDim2.new(0, 140, 0, 30)
+predictionBox.Position = UDim2.new(0, 20, 0, 140)
+predictionBox.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+predictionBox.TextColor3 = Color3.new(1, 1, 1)
+predictionBox.Text = "4"
+predictionBox.PlaceholderText = "Prediction (Put a number)"
+predictionBox.ClearTextOnFocus = false
+predictionBox.Parent = screenGui
+
+-- Config
+local active = false
+local aimDurationById = {
+    -- Jason animations
+    ["126830014841198"] = 1,
+    ["126355327951215"] = 1,
+    ["121086746534252"] = 1,
+    -- Joe (1x1x1x1) animations
+    ["105458270463374"] = 1,
+    ["127172483138092"] = 4.19,
+    ["131430497821198"] = 2,
+    ["119181003138006"] = 1.7,
+    -- Coolkid animations
+    ["18885909645"] = 1,
+    ["98456918873918"] = 3,
+    ["106776364623742"] = 3,
+    ["18885906143"] = 3,
+    ["18885940850"] = 3,
+    ["18885903667"] = 3,
+    -- Noli animations
+    ["109230267448394"] = 1,
+    ["91758760621955"] = 3,
+    ["93841120533318"] = 3,
+    ["139835501033932"] = 3,
+    ["126896426760253"] = 3,
+    ["109700476007435"] = 3,
+    ["139321362207112"] = 3,
+    ["83465205704188"] = 3,
+}
+
+local aimTargets = { "Jason", "c00lkidd", "JohnDoe", "1x1x1x1", "Noli" }
+
+-- State
+local Humanoid, HRP = nil, nil
+local lastTriggerTime = 0
+local aiming = false
+local originalWS, originalJP, originalAutoRotate = nil, nil, nil
+
+toggleButton.MouseButton1Click:Connect(function()
+    active = not active
+    toggleButton.Text = active and "aimbot crls.x7: ON" or "aimbot crls.x7: OFF"
+end)
+
+local function getValidTarget()
+    local survivorsFolder = workspace:FindFirstChild("Players") and workspace.Players:FindFirstChild("Survivors")
+    if survivorsFolder then
+        for _, name in ipairs(aimTargets) do
+            local target = survivorsFolder:FindFirstChild(name)
+            if target and target:FindFirstChild("HumanoidRootPart") then
+                return target.HumanoidRootPart
+            end
+        end
+    end
+    return nil
+end
+
+local function getPlayingAnimationIds()
+    local ids = {}
+    if Humanoid then
+        for _, track in ipairs(Humanoid:GetPlayingAnimationTracks()) do
+            if track.Animation and track.Animation.AnimationId then
+                local id = track.Animation.AnimationId:match("%d+")
+                if id then
+                    ids[id] = true
+                end
+            end
+        end
+    end
+    return ids
+end
+
+local function setupCharacter(char)
+    Humanoid = char:WaitForChild("Humanoid")
+    HRP = char:WaitForChild("HumanoidRootPart")
+end
+
+if LocalPlayer.Character then
+    setupCharacter(LocalPlayer.Character)
+end
+LocalPlayer.CharacterAdded:Connect(setupCharacter)
+
+RunService.RenderStepped:Connect(function()
+    if not active or not Humanoid or not HRP then return end
+
+    local playing = getPlayingAnimationIds()
+    local triggeredId = nil
+
+    for id, duration in pairs(aimDurationById) do
+        if playing[id] then
+            triggeredId = id
+            break
+        end
+    end
+
+    if triggeredId then
+        lastTriggerTime = tick()
+        aiming = true
+    end
+
+    if aiming and tick() - lastTriggerTime <= (aimDurationById[triggeredId] or 1) then
+        if not originalWS then
+            originalWS = Humanoid.WalkSpeed
+            originalJP = Humanoid.JumpPower
+            originalAutoRotate = Humanoid.AutoRotate
+        end
+
+        Humanoid.AutoRotate = false
+        HRP.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+
+        local targetHRP = getValidTarget()
+        if targetHRP then
+            local prediction = tonumber(predictionBox.Text) or 0
+            local predictedPos = targetHRP.Position + (targetHRP.CFrame.LookVector * prediction)
+            local direction = (predictedPos - HRP.Position).Unit
+            local yRot = math.atan2(-direction.X, -direction.Z)
+            HRP.CFrame = CFrame.new(HRP.Position) * CFrame.Angles(0, yRot, 0)
+        end
+    elseif aiming then
+        aiming = false
+        if originalWS and originalJP and originalAutoRotate ~= nil then
+            Humanoid.WalkSpeed = originalWS
+            Humanoid.JumpPower = originalJP
+            Humanoid.AutoRotate = originalAutoRotate
+            originalWS, originalJP, originalAutoRotate = nil, nil, nil
+        end
+    end
+end)
